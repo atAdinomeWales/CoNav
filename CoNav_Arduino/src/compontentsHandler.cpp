@@ -8,6 +8,7 @@ encoder* encoderInit(int passId, uint8_t pinClk, uint8_t pinDt, uint8_t pinSw, b
   retEnc->id = passId;
   retEnc->pinClk = pinClk;
   retEnc->pinDt = pinDt;
+  retEnc->position = 0;
   pinMode(pinClk, INPUT_PULLUP);
   pinMode(pinDt, INPUT_PULLUP);
   if (Sw){
@@ -19,7 +20,6 @@ encoder* encoderInit(int passId, uint8_t pinClk, uint8_t pinDt, uint8_t pinSw, b
   } else {
     retEnc->pinSw = 0;
     retEnc->hasSw = false;
-    retEnc->position = 0;
   }
 
   return retEnc;

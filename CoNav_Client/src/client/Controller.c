@@ -1,110 +1,84 @@
 #include "Controller.h"
+#include "Profiles.h"
 #include "XPlaneClient.h"
 #include <stdio.h>
 
 static PanelMode masterMode;
-static bool CvBttn = false;
+static bool altActive = false;
+static const Profile *activeProfile = NULL;
 
 void Controller_init(void){
     masterMode = MODE_NAV;
+    altActive = false;
+    Controller_set_profile(0);
     printf("Controller initialized.\n");
 }
 
-static bool ModeComHandler(InputEvent event){
-    bool success = false;
-    if (event.type == INPUT_ENCODER){
-        switch (event.id){
-        case ENCODER_KHZ:
-            if (!CvBttn){
-                success = XPlaneClient_cmd_handler(COM1_FINE_STDBY ,event.value);
-            } else {
-                success = XPlaneClient_cmd_handler(NAV1_FINE_STBDY ,event.value);
-            }
-            break;
-        case ENCODER_MHZ:
-            if (!CvBttn){
-                success = XPlaneClient_cmd_handler(COM1_COARSE_STDBY ,event.value);
-            } else {
-                success = XPlaneClient_cmd_handler(NAV1_COARSE_STBDY ,event.value);
-            }
-            break;
-        case ENCODER_SNAV:
-            success = XPlaneClient_cmd_handler(G530_FINE, event.value);
-            break;
-        case ENCODER_BNAV:
-            success = XPlaneClient_cmd_handler(G530_COARSE, event.value);
-            break;
-        
-        default:
-            printf("Encoder input ID not assigned.\n");
-            return false;
+void Controller_set_profile(int index){
+    const Profile *profile = Profiles_get(index);
+
+    if (!profile){
+        printf("Profile %d not found.\n", index);
+        return;
+    }
+
+    activeProfile = profile;
+    altActive = false;
+    printf("Profile: %s\n", profile->name);
+}
+
+static const Binding *find_binding(InputEvent event){
+    if (!activeProfile){
+        return NULL;
+    }
+
+    for (int i = 0; i < activeProfile->count; i++){
+        const Binding *binding = &activeProfile->bindings[i];
+
+        if (binding->mode == masterMode && binding->type == (int)event.type && binding->id == (int)event.id){
+            return binding;
         }
     }
-    else if ((event.type == INPUT_BUTTON) && (event.value != 0)){
-        switch (event.id){
-        case BUTTON_PUSH_CV:
-            success = XPlaneClient_cmd_handler(BTTN_CV, 1);
-            if (success) { 
-                CvBttn = !CvBttn;
-            }
-            break;
-        case BUTTON_PUSH_CRSR:
-            success = XPlaneClient_cmd_handler(BTTN_CRSR, 1);
-            break;
-        
-        default:
-            printf("Button input ID not assigned.\n");
-            return false;
-        }
+
+    return NULL;
+}
+
+static bool run_action(const Action *action, int value){
+    if (value == 0){
+        return true;
     }
+
+    if (action->kind == ACT_DATAREF){
+        return XPlaneClient_adjust_dataref(action->rref, value);
+    }
+
+    const char *up = (altActive && action->alt_up) ? action->alt_up : action->up;
+    const char *down = (altActive && action->alt_down) ? action->alt_down : action->down;
+    const char *command = (value > 0 || !down) ? up : down;
+
+    bool success = XPlaneClient_send_command(command);
+
+    if (success && action->toggles_alt){
+        altActive = !altActive;
+    }
+
     return success;
 }
 
-static bool ModeNavHandler(InputEvent event){
-    bool success = false;
-    if (event.type == INPUT_ENCODER){
-        switch (event.id){
-        case ENCODER_VSP:
-            XPlaneClient_cmd_handler(VS, event.value);
-            break;
-        case ENCODER_BAR:
-            
-            break;
-        case ENCODER_TRK:
-            XPlaneClient_adjst_rref(OBS_NAV1_DATAREF1, event.value);
-            XPlaneClient_adjst_rref(OBS_NAV1_DATAREF2, event.value);
-            break;
-        case ENCODER_HDG:
-            XPlaneClient_adjst_rref(HEADING_DATAREF, event.value);
-            break;
+static bool handle_input(InputEvent event){
+    const Binding *binding = find_binding(event);
 
-        default:
-            printf("Encoder input ID not assigned.\n");
-            return false;
-        }
+    if (!binding){
+        printf("%s input ID not assigned.\n", event.type == INPUT_ENCODER ? "Encoder" : "Button");
+        return false;
     }
-    else if ((event.type == INPUT_BUTTON) && (event.value != 0)){
-        switch (event.id){
-        case BUTTON_VS:
-            success = XPlaneClient_cmd_handler(BTTN_VS, 1);
-            break;
-        case BUTTON_HDG:
-            success = XPlaneClient_cmd_handler(BTTN_HDG, 1);
-            break;
-        
-        default:
-            printf("Button input ID not assigned.\n");
-            return false;
-        }
-    return success;
-    }
+
+    return run_action(&binding->action, event.type == INPUT_BUTTON ? 1 : event.value);
 }
 
 void Controller_handle_event(InputEvent event){
-    if (masterMode == MODE_COM){
-        ModeComHandler(event);
-    } else if (masterMode == MODE_NAV){
-        ModeNavHandler(event);
+    if (event.type == INPUT_ENCODER || (event.type == INPUT_BUTTON && event.value != 0)){
+        handle_input(event);
     }
 
     if (event.type == INPUT_SWITCH) {

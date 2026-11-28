@@ -1,4 +1,3 @@
-
 #ifndef CONTROLLER_H
 #define CONTROLLER_H
 
@@ -41,6 +40,7 @@ typedef enum {
 // FUNCTIONS
 
 void Controller_init(void);
+void Controller_set_profile(int index);
 void Controller_handle_event(InputEvent event);
 
 #endif

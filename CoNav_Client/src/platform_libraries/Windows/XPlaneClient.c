@@ -11,96 +11,28 @@ static SOCKET udp_socket = INVALID_SOCKET;
 static struct sockaddr_in xplane_address;
 static bool winsock_started = false;
 
-static float current_heading = 0.0f;
-static bool heading_valid = false;
-static float pending_heading = 0.0f;
-static bool heading_pending = false;
-static DWORD pending_since = 0;
+typedef struct {
+    const char *name;
+    int master;
+    float min;
+    float max;
+    float step;
+    float tolerance;
+    bool wrap;
+    float current;
+    bool valid;
+    float pending;
+    bool pending_active;
+    DWORD pending_since;
+} Dataref;
 
-static float Acurrent_obs1 = 0.0f;
-static bool Aobs1_valid = false;
-static float Apending_obs1 = 0.0f;
-static bool Aobs1_pending = false;
-static DWORD Aobs1pending_since = 0;
+static Dataref datarefs[RREFID_COUNT] = {
+    [RREFID_HEADING] = { .name = HEADING_DATAREF, .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true },
+    [RREFID_OBS1_1]  = { .name = OBS_NAV1_DATAREF1, .master = RREFID_OBS1_2, .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true },
+    [RREFID_OBS1_2]  = { .name = OBS_NAV1_DATAREF2, .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true },
+};
 
-static float Bcurrent_obs1 = 0.0f;
-static bool Bobs1_valid = false;
-static float Bpending_obs1 = 0.0f;
-static bool Bobs1_pending = false;
-static DWORD Bobs1pending_since = 0;
-
-bool XPlaneClient_adjst_rref(char* dataref, int direction){
-    if (!dataref){
-        return false;
-    }
-    if (direction == 0){
-        return true;
-    }
-
-    if (!strcmp(dataref, HEADING_DATAREF)){
-        return XPlaneClient_adjust_dataref_bearing(RREFID_HEADING, direction);
-    } else if (!strcmp(dataref, OBS_NAV1_DATAREF1)){
-        return XPlaneClient_adjust_dataref_bearing(RREFID_OBS1_1, direction);
-    } else if (!strcmp(dataref, OBS_NAV1_DATAREF2)){
-        return XPlaneClient_adjust_dataref_bearing(RREFID_OBS1_2, direction);
-    }
-
-
-    return false;
-}
-
-bool XPlaneClient_cmd_handler(CMDS cmd, int direction){
-    if (direction == 0){
-        return true;
-    }
-
-    bool isPositive = (direction > 0);
-
-    switch (cmd){
-    case COM1_COARSE_STDBY:
-        XPlaneClient_send_command(isPositive ? "sim/radios/stby_com1_coarse_up" : "sim/radios/stby_com1_coarse_down");
-        break;
-    case COM1_FINE_STDBY:
-        XPlaneClient_send_command(isPositive ? "sim/radios/stby_com1_fine_up" : "sim/radios/stby_com1_fine_down");
-        break;
-    case NAV1_COARSE_STBDY:
-        XPlaneClient_send_command(isPositive ? "sim/radios/stby_nav1_coarse_up" : "sim/radios/stby_nav1_coarse_down");
-        break;
-    case NAV1_FINE_STBDY:
-        XPlaneClient_send_command(isPositive ? "sim/radios/stby_nav1_fine_up" : "sim/radios/stby_nav1_fine_down");
-        break;
-    case G530_FINE:
-        XPlaneClient_send_command(isPositive ? "sim/GPS/g430n1_page_up" : "sim/GPS/g430n1_page_dn");
-        break;
-    case G530_COARSE:
-        XPlaneClient_send_command(isPositive ? "sim/GPS/g430n1_chapter_up" : "sim/GPS/g430n1_chapter_dn");
-        break;
-    case BTTN_CV:
-        XPlaneClient_send_command("sim/GPS/g430n1_nav_com_tog");
-        break;
-    case BTTN_CRSR:
-        XPlaneClient_send_command("sim/GPS/g430n1_cursor");
-        break;
-    case BTTN_LNAV: // not yet assigned
-        XPlaneClient_send_command("sim/autopilot/gpss");
-        break;
-    case BTTN_HDG:
-        XPlaneClient_send_command("sim/autopilot/heading");
-        break;
-    case BTTN_VS:
-        XPlaneClient_send_command("sim/autopilot/vertical_speed");
-        break;
-    case VS:
-        XPlaneClient_send_command(isPositive ? "sim/autopilot/vertical_speed_up" : "sim/autopilot/vertical_speed_down");
-        break;
-    
-    default:
-        printf("Invalid command ID\n");
-        return false;
-    }
-
-    return true;
-}
+static DWORD last_rref_activity = 0;
 
 static bool send_packet(const char *packet, int length){
     if (udp_socket == INVALID_SOCKET) {
@@ -118,23 +50,43 @@ static bool send_packet(const char *packet, int length){
 }
 
 
-static float normalize_heading(float heading){
-    while (heading >= 360.0f){
-        heading -= 360.0f;
+static float dataref_apply_limits(const Dataref *d, float value){
+    if (d->wrap) {
+        float range = d->max - d->min;
+
+        value = fmodf(value - d->min, range);
+
+        if (value < 0.0f) {
+            value += range;
+        }
+
+        return value + d->min;
     }
 
-    while (heading < 0.0f) {
-        heading += 360.0f;
+    if (value < d->min) {
+        return d->min;
     }
 
-    return heading;
+    if (value > d->max) {
+        return d->max;
+    }
+
+    return value;
 }
 
-static float heading_difference(float a, float b){
-    float difference = normalize_heading(a - b);
+static float dataref_delta(const Dataref *d, float a, float b){
+    float difference = a - b;
 
-    if (difference > 180.0f) {
-        difference -= 360.0f;
+    if (d->wrap) {
+        float range = d->max - d->min;
+
+        difference = fmodf(difference, range);
+
+        if (difference > range / 2.0f) {
+            difference -= range;
+        } else if (difference < -range / 2.0f) {
+            difference += range;
+        }
     }
 
     return difference;
@@ -153,21 +105,11 @@ static bool request_rreff(RREFID id, int freq){
     memcpy(packet + 5, &frequency, sizeof(frequency));
     memcpy(packet + 9, &index, sizeof(index));
 
-    switch (id){
-    case RREFID_HEADING:
-        memcpy(packet + 13, HEADING_DATAREF, strlen(HEADING_DATAREF));
-        break;
-    case RREFID_OBS1_1:
-        memcpy(packet + 13, OBS_NAV1_DATAREF1, strlen(OBS_NAV1_DATAREF1));
-        break;
-    case RREFID_OBS1_2:
-        memcpy(packet + 13, OBS_NAV1_DATAREF2, strlen(OBS_NAV1_DATAREF2));
-        break;
-
-    default:
+    if (id <= 0 || id >= RREFID_COUNT || !datarefs[id].name){
         printf("invalid RREF id for UDP request\n");
         return false;
     }
+    memcpy(packet + 13, datarefs[id].name, strlen(datarefs[id].name));
 
     return send_packet(packet, sizeof(packet));
 }
@@ -180,37 +122,26 @@ static bool write_dref(RREFID id, float value){
 
     memcpy(packet + 5, &value, sizeof(value));
 
-    switch (id){
-    case RREFID_HEADING:
-        memcpy(packet + 9, HEADING_DATAREF, sizeof(HEADING_DATAREF));
-        break;
-    case RREFID_OBS1_1:
-        memcpy(packet + 9, OBS_NAV1_DATAREF1, sizeof(OBS_NAV1_DATAREF1));
-        break;
-    case RREFID_OBS1_2:
-        memcpy(packet + 9, OBS_NAV1_DATAREF2, sizeof(OBS_NAV1_DATAREF2));
-        break;
-
-    default:
+    if (id <= 0 || id >= RREFID_COUNT || !datarefs[id].name){
         printf("invalid RREF id for DREF write\n");
         return false;
     }
+    memcpy(packet + 9, datarefs[id].name, strlen(datarefs[id].name));
 
     return send_packet(packet, sizeof(packet));
 }
 
 static bool XPlaneClient_init_subscriptions(void){
-    if (!request_rreff(RREFID_HEADING, RREF_RATE_FAST)) {
-        printf("Failed to request heading dataref.\n");
-        return false;
-    }
-    if (!request_rreff(RREFID_OBS1_1, RREF_RATE_FAST)){
-        printf("Failed to request OBS NAV 1 dataref.\n");
-        return false;
-    }
-    if (!request_rreff(RREFID_OBS1_2, RREF_RATE_FAST)){
-        printf("Failed to request OBS NAV 1 dataref.\n");
-        return false;
+    last_rref_activity = GetTickCount();
+
+    for (int id = 1; id < RREFID_COUNT; id++){
+        if (!datarefs[id].name){
+            continue;
+        }
+        if (!request_rreff((RREFID)id, RREF_RATE_FAST)){
+            printf("Failed to request dataref %s.\n", datarefs[id].name);
+            return false;
+        }
     }
 
     return true;
@@ -312,26 +243,13 @@ static void process_rref_packet(const char *packet, int received){
         
         // BEGINING OF DIFERENTIAL PROCESSING
 
-        if (index == RREFID_HEADING && value >= 0.0f && value <= 360.0f) {
-            current_heading = value;
-            heading_valid = true;
+        if (index > 0 && index < RREFID_COUNT && datarefs[index].name && value >= datarefs[index].min && value <= datarefs[index].max) {
+            Dataref *d = &datarefs[index];
+            d->current = value;
+            d->valid = true;
 
-            if (heading_pending && fabsf(heading_difference(value, pending_heading)) <= HEADING_TOLERANCE) {
-                heading_pending = false;
-            }
-        } else if (index == RREFID_OBS1_1 && value >= 0.0f && value <= 360.0f) {
-            Acurrent_obs1 = value;
-            Aobs1_valid = true;
-
-            if (Aobs1_pending && fabsf(heading_difference(value, Apending_obs1)) <= HEADING_TOLERANCE) {
-                Aobs1_pending = false;
-            }
-        } else if (index == RREFID_OBS1_2 && value >= 0.0f && value <= 360.0f) {
-            Bcurrent_obs1 = value;
-            Bobs1_valid = true;
-
-            if (Bobs1_pending && fabsf(heading_difference(value, Bpending_obs1)) <= HEADING_TOLERANCE) {
-                Bobs1_pending = false;
+            if (d->pending_active && fabsf(dataref_delta(d, value, d->pending)) <= d->tolerance) {
+                d->pending_active = false;
             }
         }
     }
@@ -369,99 +287,99 @@ void XPlaneClient_poll(void){
             break;
         }
 
+        if (sender.sin_addr.s_addr != xplane_address.sin_addr.s_addr) {
+            continue;
+        }
+
         if (received >= 4 && memcmp(packet, "RREF", 4) == 0) {
+            last_rref_activity = GetTickCount();
             process_rref_packet(packet, received);
         }
     }
 
     DWORD now = GetTickCount();
 
-    if (heading_pending && now - pending_since >= CONFIRM_TIMEOUT) {
-        heading_pending = false;
+    for (int id = 1; id < RREFID_COUNT; id++){
+        if (datarefs[id].pending_active && now - datarefs[id].pending_since >= CONFIRM_TIMEOUT) {
+            datarefs[id].pending_active = false;
+        }
     }
-    if (Aobs1_pending && now - Aobs1pending_since >= CONFIRM_TIMEOUT) {
-        Aobs1_pending = false;
+
+    for (int id = 1; id < RREFID_COUNT; id++){
+        Dataref *d = &datarefs[id];
+
+        if (!d->master || !d->valid || d->pending_active) {
+            continue;
+        }
+
+        Dataref *m = &datarefs[d->master];
+
+        if (!m->valid || m->pending_active) {
+            continue;
+        }
+
+        if (fabsf(dataref_delta(d, d->current, m->current)) <= d->tolerance) {
+            continue;
+        }
+
+        if (write_dref((RREFID)id, m->current)) {
+            d->pending = m->current;
+            d->pending_since = now;
+            d->pending_active = true;
+        }
     }
-    if (Bobs1_pending && now - Bobs1pending_since >= CONFIRM_TIMEOUT) {
-        Bobs1_pending = false;
+
+    if (now - last_rref_activity >= RESUBSCRIBE_TIMEOUT) {
+        XPlaneClient_init_subscriptions();
     }
 }
 
 
-bool XPlaneClient_adjust_dataref_bearing(RREFID id, int direction){
+bool XPlaneClient_adjust_dataref(RREFID id, int direction){
     if (direction == 0) {
         return true;
     }
 
-    if (id == RREFID_HEADING){
-        if (!heading_valid) {
-            return false;
-        }
-
-        float base_heading = heading_pending
-                        ? pending_heading
-                        : current_heading;
-
-        float new_heading = normalize_heading(
-            base_heading + (float)direction
-        );
-
-        if (!write_dref(RREFID_HEADING, new_heading)) {
-            return false;
-        }
-
-        pending_heading = new_heading;
-        pending_since = GetTickCount();
-        heading_pending = true;
-
-        return true;
-    } else if (id == RREFID_OBS1_1){
-        if (!Aobs1_valid) {
-            return false;
-        }
-
-        float base_obs1 = Aobs1_pending
-                        ? Apending_obs1
-                        : Acurrent_obs1;
-
-        float new_obs1 = normalize_heading(
-            base_obs1 + (float)direction
-        );
-
-        if (!write_dref(RREFID_OBS1_1, new_obs1)) {
-            return false;
-        }
-
-        Apending_obs1 = new_obs1;
-        pending_since = GetTickCount();
-        Aobs1_pending = true;
-
-        return true;
-    } else if (id == RREFID_OBS1_2){
-        if (!Bobs1_valid) {
-            return false;
-        }
-
-        float base_obs1 = Bobs1_pending
-                        ? Bpending_obs1
-                        : Bcurrent_obs1;
-
-        float new_obs1 = normalize_heading(
-            base_obs1 + (float)direction
-        );
-
-        if (!write_dref(RREFID_OBS1_2, new_obs1)) {
-            return false;
-        }
-
-        Bpending_obs1 = new_obs1;
-        pending_since = GetTickCount();
-        Bobs1_pending = true;
-
-        return true;
+    if (id <= 0 || id >= RREFID_COUNT || !datarefs[id].name) {
+        return false;
     }
 
-    return false;
+    if (datarefs[id].master) {
+        id = (RREFID)datarefs[id].master;
+    }
+
+    if (!datarefs[id].valid) {
+        return false;
+    }
+
+    float base = datarefs[id].pending_active
+                    ? datarefs[id].pending
+                    : datarefs[id].current;
+
+    float new_value = dataref_apply_limits(
+        &datarefs[id],
+        base + (float)direction * datarefs[id].step
+    );
+
+    DWORD now = GetTickCount();
+    bool success = true;
+
+    for (int i = 1; i < RREFID_COUNT; i++) {
+        if (!datarefs[i].name || (i != (int)id && datarefs[i].master != (int)id)) {
+            continue;
+        }
+
+        if (!write_dref((RREFID)i, new_value)) {
+            success = false;
+            continue;
+        }
+
+        datarefs[i].pending = new_value;
+        datarefs[i].pending_since = now;
+        datarefs[i].pending_active = true;
+    }
+
+    return success;
 }
 
 
