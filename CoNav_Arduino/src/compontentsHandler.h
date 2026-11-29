@@ -1,6 +1,8 @@
 #ifndef COMPONENTS_HANDLER
 #define COMPONENTS_HANDLER
 
+#include <Arduino.h>
+
 typedef struct {
   int id;
   unsigned long lastStep;
@@ -19,6 +21,26 @@ typedef struct {
 } switch_t;
 
 
+typedef struct neoButton neoButton;
+
+struct neoButton {
+  uint8_t pin1;
+  uint8_t pin2;
+  uint8_t id;
+  uint8_t state;        // debounced state (1 = pressed)
+  uint8_t lastState;    // last raw reading
+  unsigned long since;  // when the raw reading last changed
+
+  neoButton* nextBttn;
+};
+
+typedef struct {
+  neoButton* head;
+  neoButton* tail;
+  uint8_t length;
+} neoBttnGrid;
+
+
 encoder* encoderInit(int passId, uint8_t pinClk, uint8_t pinDt, uint8_t pinSw, bool Sw);
 void encoderRead(encoder *enc);
 void encoderReport(encoder* enc, bool positive);
@@ -26,5 +48,10 @@ bool encoderProcess(encoder* enc);
 
 switch_t* switchInit(uint8_t id, uint8_t pin);
 bool switchReport(switch_t* sw, bool forcedReport);
+
+neoButton* neobttnInit(uint8_t id, uint8_t pin1, uint8_t pin2, neoBttnGrid* grid);
+int neobttnRead(neoButton* bttn, neoBttnGrid* grid);
+void gridReport(neoBttnGrid* grid);
+
 
 #endif//COMPONENTS_HANDLER
