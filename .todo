@@ -5,3 +5,6 @@ Firmware Arduino
 
 Serial
 - Change "device" to "port_path" for clarity
+
+
+- Add a new file for saving user setting and future human redible profile settings

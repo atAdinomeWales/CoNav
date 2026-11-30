@@ -29,11 +29,25 @@ static int wait_for_retry_or_exit(void){
     }
 }
 
+
+void changeProfile(void){
+    printf("Select profile\n 1. C172\n 2. B738\n 3. SR22\n");
+    fflush(stdout);
+
+    int c = _getch();
+    bool set = false;
+
+    if (c >= '1' && c <= '3'){
+        set = Controller_set_profile(c - '1');
+    }
+
+    printf(set ? "Profile set\n" : "Profile not set\n");
+}
+
 int main(void){
     char message[128];
     InputEvent event;
 
-    /* Arduino connection */
     while (!SerialPort_connect(CONAV_USB_PORT, 9600)) {
 
         printf("\nFailed to connect to Arduino on %s.\n", CONAV_USB_PORT);
@@ -44,7 +58,7 @@ int main(void){
 
         printf("\nRetrying Arduino connection...\n");
     }
-    printf("Arduino connected.\n");
+    printf("Arduino connected. Press 'C' to change profile\n");
 
     while (!XPlaneClient_init("127.0.0.1", XPLANE_UDP_PORT)) {
         printf("\nFailed to initialize X-Plane UDP client.\n");
@@ -61,8 +75,15 @@ int main(void){
     printf("\nCoNav connected. Press ESC to exit.\n");
 
     while (SerialPort_is_connected()) {
-        if (_kbhit() && _getch() == 27) {
-            break;
+        if (_kbhit()) {
+            int key = _getch();
+
+            if (key == 27) {
+                break;
+            }
+            else if (key == 'c' || key == 'C') {
+                changeProfile();
+            }
         }
 
         XPlaneClient_poll();

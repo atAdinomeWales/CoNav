@@ -5,7 +5,7 @@
 
 static PanelMode masterMode;
 static bool altActive = false;
-static const Profile *activeProfile = NULL;
+static Profile *activeProfile = NULL;
 
 void Controller_init(void){
     masterMode = MODE_NAV;
@@ -14,17 +14,18 @@ void Controller_init(void){
     printf("Controller initialized.\n");
 }
 
-void Controller_set_profile(int index){
-    const Profile *profile = Profiles_get(index);
+bool Controller_set_profile(int index){
+    Profile *profile = Profiles_get(index);
 
     if (!profile){
         printf("Profile %d not found.\n", index);
-        return;
+        return false;
     }
 
     activeProfile = profile;
     altActive = false;
     printf("Profile: %s\n", profile->name);
+    return true;
 }
 
 static const Binding *find_binding(InputEvent event){

@@ -11,25 +11,13 @@ static SOCKET udp_socket = INVALID_SOCKET;
 static struct sockaddr_in xplane_address;
 static bool winsock_started = false;
 
-typedef struct {
-    const char *name;
-    int master;
-    float min;
-    float max;
-    float step;
-    float tolerance;
-    bool wrap;
-    float current;
-    bool valid;
-    float pending;
-    bool pending_active;
-    DWORD pending_since;
-} Dataref;
-
 static Dataref datarefs[RREFID_COUNT] = {
-    [RREFID_HEADING] = { .name = HEADING_DATAREF, .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true },
-    [RREFID_OBS1_1]  = { .name = OBS_NAV1_DATAREF1, .master = RREFID_OBS1_2, .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true },
-    [RREFID_OBS1_2]  = { .name = OBS_NAV1_DATAREF2, .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true },
+    [RREFID_HEADING] = { .name = "sim/cockpit2/autopilot/heading_dial_deg_mag_pilot", .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true },
+    [RREFID_HEADING_B738] = { .name = "laminar/B738/autopilot/mcp_hdg_dial", .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true },
+    [RREFID_OBS1_1]  = { .name = "sim/cockpit/radios/nav1_obs_degm", .master = RREFID_OBS1_2, .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true },
+    [RREFID_OBS1_2]  = { .name = "sim/cockpit2/radios/actuators/nav1_course_deg_mag_pilot", .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true },
+    [RREFID_ALT_B738] = { .name = "laminar/B738/autopilot/mcp_alt_dial", .min = 0.0f, .max = 50000.0f, .step = 100.0f, .tolerance = 10.0f, .wrap = false },
+    [RREFID_SPD_B738] = { .name = "laminar/B738/autopilot/mcp_speed_dial_kts_mach", .min = 0.0f, .max = 340.0f, .step = 1.0f, .tolerance = 0.1f, .wrap = false }
 };
 
 static DWORD last_rref_activity = 0;
