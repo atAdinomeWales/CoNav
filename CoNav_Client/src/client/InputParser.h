@@ -5,6 +5,7 @@
 
 typedef enum {
     INPUT_ENCODER,
+    INPUT_ENCODER_BTTN,
     INPUT_BUTTON,
     INPUT_SWITCH
 } InputType;

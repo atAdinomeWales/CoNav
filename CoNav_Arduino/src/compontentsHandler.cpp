@@ -239,7 +239,7 @@ void gridReport(neoBttnGrid* grid){
     int v = neobttnRead(curr, grid);
     if (v == PRESSED || v == RELEASED){
       Serial.print("BTN"); Serial.print(curr->id); Serial.print(", ");
-      Serial.println(v == PRESSED ? 1 : 0);
+      Serial.println(v == PRESSED ? "PRESS" : "RELEASE");
     }
   }
 }

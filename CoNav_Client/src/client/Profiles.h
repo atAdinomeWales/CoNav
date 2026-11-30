@@ -40,6 +40,5 @@ typedef struct {
 #define DATAREF(r)                  { .kind = ACT_DATAREF, .rref = (r) }
 
 const Profile *Profiles_get(int index);
-int Profiles_count(void);
 
 #endif

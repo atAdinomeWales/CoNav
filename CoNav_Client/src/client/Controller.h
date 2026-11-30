@@ -28,6 +28,17 @@ typedef enum {
 } ComButtonID;
 
 typedef enum {
+    NO_BUTTON,
+    BTTN1,
+    BTTN2,
+    BTTN3,
+    BTTN4,
+    BTTN5,
+    BTTN6,
+    BTTN7
+} ButtonID;
+
+typedef enum {
     SWITCH_MODE_MASTER = 1
 } SwitchID;
 

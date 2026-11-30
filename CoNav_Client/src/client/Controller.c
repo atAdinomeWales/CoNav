@@ -69,15 +69,34 @@ static bool handle_input(InputEvent event){
     const Binding *binding = find_binding(event);
 
     if (!binding){
-        printf("%s input ID not assigned.\n", event.type == INPUT_ENCODER ? "Encoder" : "Button");
+        switch (event.type){
+        case INPUT_ENCODER:
+            printf("Encoder");
+            break;
+        case INPUT_ENCODER_BTTN:
+            printf("Encoder button");
+            break;
+        case INPUT_BUTTON:
+            printf("Button");
+            break;
+        case INPUT_SWITCH:
+            if (event.id == 1) return false;
+            printf("Switch ID:");
+            break;    
+        }
+        printf(" %i, Value %i input not assigned.\n", event.id, event.value);
         return false;
     }
 
-    return run_action(&binding->action, event.type == INPUT_BUTTON ? 1 : event.value);
+    if (event.type == INPUT_BUTTON && event.value == 1){
+        return run_action(&binding->action, 1);
+    } else {
+        return run_action(&binding->action, event.value);
+    }
 }
 
 void Controller_handle_event(InputEvent event){
-    if (event.type == INPUT_ENCODER || (event.type == INPUT_BUTTON && event.value != 0)){
+    if (event.type >= 0){
         handle_input(event);
     }
 
