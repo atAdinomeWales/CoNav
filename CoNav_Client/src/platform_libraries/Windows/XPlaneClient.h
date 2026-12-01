@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <winsock2.h>
 #include <windows.h>
+#include <stdint.h>
 
 // VALUES
 
@@ -32,6 +33,7 @@ typedef struct {
     float pending;
     bool pending_active;
     DWORD pending_since;
+    uint8_t UDPfrecuency;
 } Dataref;
 
 typedef enum {
@@ -43,6 +45,7 @@ typedef enum {
     RREFID_OBS1_2,
     RREFID_ALT_B738,
     RREFID_SPD_B738,
+    RREFID_ALT_SR22,
     RREFID_COUNT
 } RREFID;
 

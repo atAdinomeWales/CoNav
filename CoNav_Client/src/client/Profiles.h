@@ -5,6 +5,16 @@
 #include "Controller.h"
 #include "XPlaneClient.h"
 
+
+#define COUNT(a)                    ((int)(sizeof(a) / sizeof((a)[0])))
+#define CMD(c)                      { .kind = ACT_COMMAND, .up = (c) }
+#define CMD_ALT(c, ac)              { .kind = ACT_COMMAND, .up = (c), .alt_up = (ac) }
+#define CMD_UD(u, d)                { .kind = ACT_COMMAND, .up = (u), .down = (d) }
+#define CMD_UD_ALT(u, d, au, ad)    { .kind = ACT_COMMAND, .up = (u), .down = (d), .alt_up = (au), .alt_down = (ad) }
+#define CMD_TOGGLE_ALT(c)           { .kind = ACT_COMMAND, .up = (c), .toggles_alt = true }
+#define DATAREF(r)                  { .kind = ACT_DATAREF, .rref = (r) }
+
+
 typedef enum {
     ACT_COMMAND,
     ACT_DATAREF
@@ -33,11 +43,7 @@ typedef struct {
     int count;
 } Profile;
 
-#define CMD(c)                      { .kind = ACT_COMMAND, .up = (c) }
-#define CMD_UD(u, d)                { .kind = ACT_COMMAND, .up = (u), .down = (d) }
-#define CMD_UD_ALT(u, d, au, ad)    { .kind = ACT_COMMAND, .up = (u), .down = (d), .alt_up = (au), .alt_down = (ad) }
-#define CMD_TOGGLE_ALT(c)           { .kind = ACT_COMMAND, .up = (c), .toggles_alt = true }
-#define DATAREF(r)                  { .kind = ACT_DATAREF, .rref = (r) }
+
 
 const Profile *Profiles_get(int index);
 

@@ -12,12 +12,13 @@ static struct sockaddr_in xplane_address;
 static bool winsock_started = false;
 
 static Dataref datarefs[RREFID_COUNT] = {
-    [RREFID_HEADING] = { .name = "sim/cockpit2/autopilot/heading_dial_deg_mag_pilot", .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true },
-    [RREFID_HEADING_B738] = { .name = "laminar/B738/autopilot/mcp_hdg_dial", .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true },
-    [RREFID_OBS1_1]  = { .name = "sim/cockpit/radios/nav1_obs_degm", .master = RREFID_OBS1_2, .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true },
-    [RREFID_OBS1_2]  = { .name = "sim/cockpit2/radios/actuators/nav1_course_deg_mag_pilot", .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true },
-    [RREFID_ALT_B738] = { .name = "laminar/B738/autopilot/mcp_alt_dial", .min = 0.0f, .max = 50000.0f, .step = 100.0f, .tolerance = 10.0f, .wrap = false },
-    [RREFID_SPD_B738] = { .name = "laminar/B738/autopilot/mcp_speed_dial_kts_mach", .min = 0.0f, .max = 340.0f, .step = 1.0f, .tolerance = 0.1f, .wrap = false }
+    [RREFID_HEADING] = { .name = "sim/cockpit2/autopilot/heading_dial_deg_mag_pilot", .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true, .UDPfrecuency = RREF_RATE_FAST},
+    [RREFID_HEADING_B738] = { .name = "laminar/B738/autopilot/mcp_hdg_dial", .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true, .UDPfrecuency = RREF_RATE_FAST },
+    [RREFID_OBS1_1]  = { .name = "sim/cockpit/radios/nav1_obs_degm", .master = RREFID_OBS1_2, .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true, .UDPfrecuency = RREF_RATE_FAST },
+    [RREFID_OBS1_2]  = { .name = "sim/cockpit2/radios/actuators/nav1_course_deg_mag_pilot", .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true, .UDPfrecuency = RREF_RATE_FAST },
+    [RREFID_ALT_B738] = { .name = "laminar/B738/autopilot/mcp_alt_dial", .min = 0.0f, .max = 50000.0f, .step = 100.0f, .tolerance = 10.0f, .wrap = false , .UDPfrecuency = RREF_RATE_NORMAL},
+    [RREFID_SPD_B738] = { .name = "laminar/B738/autopilot/mcp_speed_dial_kts_mach", .min = 0.0f, .max = 340.0f, .step = 1.0f, .tolerance = 0.005f, .wrap = false, .UDPfrecuency = RREF_RATE_NORMAL },
+    [RREFID_ALT_SR22] = { .name = "sim/cockpit/autopilot/altitude", .min = -1000.0f, .max = 100000.0f, .step = 100.0f, .tolerance = 0.5f, .wrap = false, .UDPfrecuency = RREF_RATE_NORMAL }
 };
 
 static DWORD last_rref_activity = 0;
@@ -126,7 +127,7 @@ static bool XPlaneClient_init_subscriptions(void){
         if (!datarefs[id].name){
             continue;
         }
-        if (!request_rreff((RREFID)id, RREF_RATE_FAST)){
+        if (!request_rreff((RREFID)id, datarefs[id].UDPfrecuency)){
             printf("Failed to request dataref %s.\n", datarefs[id].name);
             return false;
         }
@@ -323,6 +324,15 @@ void XPlaneClient_poll(void){
 }
 
 
+static float get_dataref_step(RREFID id)
+{
+    if (id == RREFID_SPD_B738) {
+        return datarefs[id].current < 10.0f ? 0.01f : 1.0f;
+    }
+
+    return datarefs[id].step;
+}
+
 bool XPlaneClient_adjust_dataref(RREFID id, int direction){
     if (direction == 0) {
         return true;
@@ -344,10 +354,28 @@ bool XPlaneClient_adjust_dataref(RREFID id, int direction){
                     ? datarefs[id].pending
                     : datarefs[id].current;
 
+    if (id == RREFID_SPD_B738 && (base < 10.0f) != (datarefs[id].current < 10.0f)) {
+        base = datarefs[id].current;
+    }
+
     float new_value = dataref_apply_limits(
         &datarefs[id],
-        base + (float)direction * datarefs[id].step
+        base + (float)direction * get_dataref_step(id)
     );
+
+    if (id == RREFID_SPD_B738) {
+        if (datarefs[id].current < 10.0f) {
+            if (new_value < 0.6f) {
+                new_value = 0.6f;
+            }
+
+            if (new_value > 0.82f) {
+                new_value = 0.82f;
+            }
+        } else if (new_value < 100.0f) {
+            new_value = 100.0f;
+        }
+    }
 
     DWORD now = GetTickCount();
     bool success = true;
