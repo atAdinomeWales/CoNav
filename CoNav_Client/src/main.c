@@ -31,13 +31,13 @@ static int wait_for_retry_or_exit(void){
 
 
 void changeProfile(void){
-    printf("Select profile\n 1. C172\n 2. B738\n 3. SR22\n");
+    printf("Select profile\n 1. C172\n 2. B738\n 3. SR22\n 4. C172 AIRFOIL\n");
     fflush(stdout);
 
     int c = _getch();
     bool set = false;
 
-    if (c >= '1' && c <= '3'){
+    if (c >= '1' && c <= '4'){
         set = Controller_set_profile(c - '1');
     }
 

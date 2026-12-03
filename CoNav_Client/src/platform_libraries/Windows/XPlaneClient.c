@@ -18,7 +18,8 @@ static Dataref datarefs[RREFID_COUNT] = {
     [RREFID_OBS1_2]  = { .name = "sim/cockpit2/radios/actuators/nav1_course_deg_mag_pilot", .min = 0.0f, .max = 360.0f, .step = 1.0f, .tolerance = HEADING_TOLERANCE, .wrap = true, .UDPfrecuency = RREF_RATE_FAST },
     [RREFID_ALT_B738] = { .name = "laminar/B738/autopilot/mcp_alt_dial", .min = 0.0f, .max = 50000.0f, .step = 100.0f, .tolerance = 10.0f, .wrap = false , .UDPfrecuency = RREF_RATE_NORMAL},
     [RREFID_SPD_B738] = { .name = "laminar/B738/autopilot/mcp_speed_dial_kts_mach", .min = 0.0f, .max = 340.0f, .step = 1.0f, .tolerance = 0.005f, .wrap = false, .UDPfrecuency = RREF_RATE_NORMAL },
-    [RREFID_ALT_SR22] = { .name = "sim/cockpit/autopilot/altitude", .min = -1000.0f, .max = 100000.0f, .step = 100.0f, .tolerance = 0.5f, .wrap = false, .UDPfrecuency = RREF_RATE_NORMAL }
+    [RREFID_ALT_SR22] = { .name = "sim/cockpit/autopilot/altitude", .min = -1000.0f, .max = 100000.0f, .step = 100.0f, .tolerance = 0.5f, .wrap = false, .UDPfrecuency = RREF_RATE_NORMAL },
+    [RREFID_ALT_GENERIC] = { .name = "sim/cockpit/autopilot/altitude", .min = 0.0f, .max = 50000.0f,  .step = 100.0f, .tolerance = 1.0f, .wrap = false, .UDPfrecuency = RREF_RATE_NORMAL }
 };
 
 static DWORD last_rref_activity = 0;
