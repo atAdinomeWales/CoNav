@@ -6,11 +6,14 @@
 typedef struct {
   int id;
   unsigned long lastStep;
+  unsigned long lastTurn;
   bool hasSw;
   uint8_t pinClk, pinDt, pinSw;
   int clk, dt, sw;
   int lastClk, lastDt, lastSw;
   int position;
+  int8_t pending; // 0 = not pending, -1 is an - turn pending, same for 1 + turn.
+  uint8_t history;
 } encoder;
 
 typedef struct {

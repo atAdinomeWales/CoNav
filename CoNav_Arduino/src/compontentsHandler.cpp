@@ -56,6 +56,8 @@ void encoderReport(encoder* enc, bool positive){
   return;
 }
 
+
+//static int debug = 0;
 bool encoderProcess(encoder* enc){ // Logic for rotation as per a full cycle of 4 + switch logic
   if (!enc) return false;
 
@@ -76,15 +78,22 @@ bool encoderProcess(encoder* enc){ // Logic for rotation as per a full cycle of 
       enc->position--;
     }
 
-    if (state == 3){
+    unsigned long now = micros();
+    if (state == 3 && now - enc->lastTurn > 1024){
       if (enc->position >= 2){
+        //Serial.print(debug++);
         encoderReport(enc, true);
       } else if (enc->position <= -2){
+        //Serial.print(debug--);
         encoderReport(enc, false);
       }
       enc->position = 0;
+      enc->lastTurn = now;
+    } else {
+      //if(state == 3) Serial.println("BOUNCEDABOUN");
     }
   }
+
   enc->lastClk = enc->clk;
   enc->lastDt = enc->dt;
 
