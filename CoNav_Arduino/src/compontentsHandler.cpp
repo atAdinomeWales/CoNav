@@ -76,11 +76,12 @@ bool encoderProcess(encoder* enc){ // Logic for rotation as per a full cycle of 
       enc->position--;
     }
 
-    if (enc->position >= 4){
-      encoderReport(enc, true);
-      enc->position = 0;
-    } else if (enc->position <= -4){
-      encoderReport(enc, false);
+    if (state == 3){
+      if (enc->position >= 2){
+        encoderReport(enc, true);
+      } else if (enc->position <= -2){
+        encoderReport(enc, false);
+      }
       enc->position = 0;
     }
   }
