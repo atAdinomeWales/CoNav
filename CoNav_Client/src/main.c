@@ -31,7 +31,7 @@ static int wait_for_retry_or_exit(void){
 
 
 void changeProfile(void){
-    printf("Select profile\n 1. C172\n 2. B738\n 3. SR22\n 4. C172 AIRFOIL\n");
+    printf("Select profile\n 1. C172 AIRFOIL\n 2. C172\n 3. B738\n 4. SR22\n");
     fflush(stdout);
 
     int c = _getch();
@@ -41,7 +41,7 @@ void changeProfile(void){
         set = Controller_set_profile(c - '1');
     }
 
-    printf(set ? "Profile set\n" : "Profile not set\n");
+    if(!set) printf("Failed to set profile\n");
 }
 
 int main(void){

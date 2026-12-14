@@ -12,6 +12,7 @@
 #define CMD_UD(u, d)                { .kind = ACT_COMMAND, .up = (u), .down = (d) }
 #define CMD_UD_ALT(u, d, au, ad)    { .kind = ACT_COMMAND, .up = (u), .down = (d), .alt_up = (au), .alt_down = (ad) }
 #define CMD_TOGGLE_ALT(c)           { .kind = ACT_COMMAND, .up = (c), .toggles_alt = true }
+#define CMD_TOGGLE_ALT_RLS(c, r)    { .kind = ACT_COMMAND, .up = (c), .down = (r), .toggles_alt = true, .release_counts = true }
 #define DATAREF(r)                  { .kind = ACT_DATAREF, .rref = (r) }
 
 
@@ -27,6 +28,7 @@ typedef struct {
     const char *alt_up;
     const char *alt_down;
     bool toggles_alt;
+    bool release_counts;
     RREFID rref;
 } Action;
 

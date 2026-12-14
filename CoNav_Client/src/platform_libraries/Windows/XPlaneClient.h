@@ -50,7 +50,6 @@ typedef enum {
     RREFID_COUNT
 } RREFID;
 
-
 #define CONFIRM_TIMEOUT 2000
 #define RESUBSCRIBE_TIMEOUT 2000
 #define HEADING_TOLERANCE 0.25f
@@ -66,5 +65,7 @@ bool XPlaneClient_adjust_dataref(RREFID id, int direction);
 
 void XPlaneClient_poll(void);
 void XPlaneClient_close(void);
+
+uint64_t winMicros(void);
 
 #endif

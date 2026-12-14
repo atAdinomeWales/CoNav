@@ -411,3 +411,17 @@ void XPlaneClient_close(void){
         winsock_started = false;
     }
 }
+
+
+uint64_t winMicros(void){
+    static LARGE_INTEGER freq;
+    LARGE_INTEGER now;
+
+    if (freq.QuadPart == 0) QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&now);
+
+    uint64_t sec = now.QuadPart / freq.QuadPart;
+    uint64_t rem = now.QuadPart % freq.QuadPart;
+
+    return sec * 1000000u + rem * 1000000u / freq.QuadPart; 
+}

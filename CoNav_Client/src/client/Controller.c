@@ -3,19 +3,25 @@
 #include "XPlaneClient.h"
 #include <stdio.h>
 
+
+#define LONG_PRESS_US 700000
+
 static PanelMode masterMode;
 static bool altActive = false;
-static Profile *activeProfile = NULL;
+static const Profile *activeProfile = NULL;
+
+
+static const Action *heldAction = NULL;
+static uint64_t heldSince = 0;
 
 void Controller_init(void){
     masterMode = MODE_NAV;
-    altActive = false;
     Controller_set_profile(0);
     printf("Controller initialized.\n");
 }
 
 bool Controller_set_profile(int index){
-    Profile *profile = Profiles_get(index);
+    const Profile *profile = Profiles_get(index);
 
     if (!profile){
         printf("Profile %d not found.\n", index);
@@ -24,7 +30,8 @@ bool Controller_set_profile(int index){
 
     activeProfile = profile;
     altActive = false;
-    printf("Profile: %s\n", profile->name);
+    heldAction = NULL;
+    printf("Profile: %s set\n", profile->name);
     return true;
 }
 
@@ -36,7 +43,7 @@ static const Binding *find_binding(InputEvent event){
     for (int i = 0; i < activeProfile->count; i++){
         const Binding *binding = &activeProfile->bindings[i];
 
-        if (binding->mode == masterMode && binding->type == (int)event.type && binding->id == (int)event.id){
+        if (binding->mode == masterMode && binding->type == (int)event.type && binding->id == event.id){
             return binding;
         }
     }
@@ -44,20 +51,11 @@ static const Binding *find_binding(InputEvent event){
     return NULL;
 }
 
-static bool run_action(const Action *action, int value){
-    if (value == 0){
-        return true;
-    }
-
-    if (action->kind == ACT_DATAREF){
-        return XPlaneClient_adjust_dataref(action->rref, value);
-    }
-
+static bool send_action_command(const Action *action, int value){
     const char *up = (altActive && action->alt_up) ? action->alt_up : action->up;
     const char *down = (altActive && action->alt_down) ? action->alt_down : action->down;
-    const char *command = (value > 0 || !down) ? up : down;
 
-    bool success = XPlaneClient_send_command(command);
+    bool success = XPlaneClient_send_command((value > 0 || !down) ? up : down);
 
     if (success && action->toggles_alt){
         altActive = !altActive;
@@ -66,50 +64,72 @@ static bool run_action(const Action *action, int value){
     return success;
 }
 
-static bool handle_input(InputEvent event){
-    const Binding *binding = find_binding(event);
 
-    if (!binding){
-        switch (event.type){
-        case INPUT_ENCODER:
-            printf("Encoder");
-            break;
-        case INPUT_ENCODER_BTTN:
-            printf("Encoder button");
-            break;
-        case INPUT_BUTTON:
-            printf("Button");
-            break;
-        case INPUT_SWITCH:
-            if (event.id == 1) return false;
-            printf("Switch ID:");
-            break;    
-        }
-        printf(" %i, Value %i input not assigned.\n", event.id, event.value);
-        return false;
+static bool release_held_action(const Action *action){
+    if (action != heldAction){
+        return true;
     }
 
-    if (event.type == INPUT_BUTTON && event.value == 1){
-        return run_action(&binding->action, 1);
-    } else {
-        return run_action(&binding->action, event.value);
+    heldAction = NULL;
+
+    if (winMicros() - heldSince < LONG_PRESS_US){
+        return true;
     }
+
+    return XPlaneClient_send_command(action->down ? action->down : action->up);
+}
+
+static bool run_action(const Action *action, int value){
+    if (action->kind == ACT_DATAREF){
+        return XPlaneClient_adjust_dataref(action->rref, value);
+    }
+
+    if (value == 0){
+        return action->release_counts ? release_held_action(action) : true;
+    }
+
+    bool success = send_action_command(action, value);
+
+    if (success && action->release_counts){
+        heldAction = action;
+        heldSince = winMicros();
+    }
+
+    return success;
+}
+
+static void set_master_mode(int value){
+    if (value != MODE_NAV && value != MODE_COM){
+        return;
+    }
+
+    masterMode = (PanelMode)value;
+    heldAction = NULL;
+    printf("Master Mode: %s\n", masterMode == MODE_COM ? "COM" : "NAV");
+}
+
+static const char *input_name(InputType type){
+    switch (type){
+    case INPUT_ENCODER:      return "Encoder";
+    case INPUT_ENCODER_BTTN: return "Encoder button";
+    case INPUT_BUTTON:       return "Button";
+    case INPUT_SWITCH:       return "Switch";
+    }
+    return "Unknown";
 }
 
 void Controller_handle_event(InputEvent event){
-    if (event.type >= 0){
-        handle_input(event);
+    if (event.type == INPUT_SWITCH && event.id == SWITCH_MODE_MASTER){
+        set_master_mode(event.value);
+        return;
     }
 
-    if (event.type == INPUT_SWITCH) {
-        if (event.id == SWITCH_MODE_MASTER) {
-            if (event.value == MODE_COM){
-                masterMode = MODE_COM;
-                printf("Master Mode: COM\n");
-            } else if (event.value == MODE_NAV){
-                masterMode = MODE_NAV;
-                printf("Master Mode: NAV\n");
-            }
-        }
+    const Binding *binding = find_binding(event);
+
+    if (!binding){
+        printf("%s %d, value %d not assigned.\n", input_name(event.type), event.id, event.value);
+        return;
     }
+
+    run_action(&binding->action, event.value);
 }
