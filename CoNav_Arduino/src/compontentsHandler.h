@@ -48,6 +48,7 @@ encoder* encoderInit(int passId, uint8_t pinClk, uint8_t pinDt, uint8_t pinSw, b
 void encoderRead(encoder *enc);
 void encoderReport(encoder* enc, bool positive);
 bool encoderProcess(encoder* enc);
+uint8_t encoderProcess4Select(encoder* enc, uint8_t *profile,  bool *selected);
 
 switch_t* switchInit(uint8_t id, uint8_t pin);
 bool switchReport(switch_t* sw, bool forcedReport);

@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include "compontentsHandler.h"
 #include "pinMaster.h"
+#include "lcdHandler.h"
 
 #define BTTN_DEBOUNCE_MS 25
 
@@ -116,6 +117,60 @@ bool encoderProcess(encoder* enc){ // Logic for rotation as per a full cycle of 
     enc->lastSw = enc->sw;
   }
   return true;
+}
+
+uint8_t encoderProcess4Select(encoder* enc, uint8_t* profile,  bool* selected){
+  if (!enc) return 0;
+
+  int state = (enc->clk << 1) | enc->dt;
+  int lastState = (enc->lastClk << 1) | enc->lastDt;
+  uint8_t ret = 0;
+
+  if (state != lastState){
+    if ((lastState == 3 && state == 1) || // Clk fall, Data awaits
+        (lastState == 1 && state == 0) || // Data falls after clk did
+        (lastState == 0 && state == 2) || // Clk raises back
+        (lastState == 2 && state == 3)) { // Data follows
+      enc->position++;
+    } else
+    if ((lastState == 3 && state == 2) ||
+        (lastState == 2 && state == 0) ||
+        (lastState == 0 && state == 1) ||
+        (lastState == 1 && state == 3)) {
+      enc->position--;
+    }
+
+    unsigned long now = micros();
+
+      if (state == 3 && now - enc->lastTurn > 1024){
+        if (enc->position >= 2 && (*profile) < NUMBER_OF_PROFILES){
+          (*profile)++;
+          ret = 1;
+        } else if (enc->position <= -2 && (*profile) > 1){
+          (*profile)--;
+          ret = -1;
+        }
+        enc->position = 0;
+        enc->lastTurn = now;
+    }
+  }
+
+  enc->lastClk = enc->clk;
+  enc->lastDt = enc->dt;
+
+  // Rotation logic block over
+
+  if (enc->hasSw == false){
+    return ret;
+  }
+
+  if (enc->lastSw != enc->sw){
+    if (enc->sw == LOW){
+      *selected = true;
+    } 
+    enc->lastSw = enc->sw;
+  }
+  return ret;
 }
 
 
