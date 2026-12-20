@@ -82,6 +82,21 @@ bool SerialPort_read_line(char *buffer, DWORD buffer_size){
     return false;
 }
 
+bool SerialPort_write_line(const char *text){
+    if (!SerialPort_is_connected())
+        return false;
+
+    char buffer[64];
+    int length = snprintf(buffer, sizeof(buffer), "%s\n", text);
+
+    if (length < 0 || length >= (int)sizeof(buffer))
+        return false;
+
+    DWORD written = 0;
+
+    return WriteFile(serial_handle, buffer, (DWORD)length, &written, NULL) && written == (DWORD)length;
+}
+
 void SerialPort_disconnect(void){
     if (SerialPort_is_connected()) {
         CloseHandle(serial_handle);

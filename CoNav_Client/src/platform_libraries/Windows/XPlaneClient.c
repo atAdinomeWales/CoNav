@@ -400,6 +400,16 @@ bool XPlaneClient_adjust_dataref(RREFID id, int direction){
 }
 
 
+bool XPlaneClient_get_value(RREFID id, float *value){
+    if (id <= 0 || id >= RREFID_COUNT || !datarefs[id].name || !datarefs[id].valid || value == NULL) {
+        return false;
+    }
+
+    *value = datarefs[id].current;
+    return true;
+}
+
+
 void XPlaneClient_close(void){
     if (udp_socket != INVALID_SOCKET) {
         closesocket(udp_socket);

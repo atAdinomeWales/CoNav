@@ -25,6 +25,35 @@ static void drawProfile() {
   lcd.print(buf);
 }
 
+static void showLine(uint8_t row, const char *text) {
+  lcd.setCursor(0, row);
+  uint8_t i = 0;
+  for (; i < 16 && text[i]; i++) lcd.write(text[i]);
+  for (; i < 16; i++) lcd.write(' ');
+}
+
+static void serialPoll() {
+  static char line[24];
+  static uint8_t len = 0;
+
+  while (Serial.available()) {
+    char c = Serial.read();
+
+    if (c == '\r') continue;
+
+    if (c == '\n') {
+      line[len] = '\0';
+      len = 0;
+      if (line[0] == 'L' && (line[1] == '0' || line[1] == '1') && line[2] == ',') {
+        showLine(line[1] - '0', line + 3);
+        return;
+      }
+    } else if (len < sizeof(line) - 1) {
+      line[len++] = c;
+    }
+  }
+}
+
 void setup(){
   Serial.begin(9600);
   ENC1 = encoderInit(1, pENC1_CLK, pENC1_DT, pENC1_SW, true);
@@ -44,6 +73,7 @@ void setup(){
 
   Wire.begin();
   lcd.init();
+  Wire.setClock(400000);
   lcd.backlight();
   lcd.setCursor(0, 0);
   lcd.print(F("Select profile"));
@@ -51,7 +81,7 @@ void setup(){
 
 void loop() {
   if (!profilePicked) {
-    static uint8_t lastShown = 0;   // forces the first draw
+    static uint8_t lastShown = 0;
 
     encoderRead(ENC4);
     encoderProcess4Select(ENC4, &profileSelect, &profilePicked);
@@ -62,6 +92,7 @@ void loop() {
     }
 
     if (profilePicked) {
+      while (Serial.available()) Serial.read();
       LCDclearLine(0);
       lcd.setCursor(0, 0);
       lcd.print(F("Profile set"));
@@ -70,6 +101,8 @@ void loop() {
     }
     return;
   }
+
+  serialPoll();
 
   encoderRead(ENC1);
   encoderRead(ENC2);

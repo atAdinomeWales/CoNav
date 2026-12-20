@@ -1,5 +1,7 @@
 
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <conio.h>
 #include <windows.h>
 
@@ -7,6 +9,7 @@
 #include "InputParser.h"
 #include "Controller.h"
 #include "XPlaneClient.h"
+#include "Display.h"
 
 #define CONAV_USB_PORT "COM5"
 
@@ -39,6 +42,7 @@ void changeProfile(void){
 
     if (c >= '1' && c <= '4'){
         set = Controller_set_profile(c - '1');
+        if (set) Display_set_profile(c - '1');
     }
 
     if(!set) printf("Failed to set profile\n");
@@ -90,12 +94,22 @@ int main(void){
 
         if (SerialPort_read_line(message, sizeof(message))) {
             if (InputParser_parse(message, &event)) {
+                Display_note_event(event);
                 Controller_handle_event(event);
+            }
+            else if (strncmp(message, "PROFILE, ", 9) == 0) {
+                int index = atoi(message + 9) - 1;
+
+                if (Controller_set_profile(index)) {
+                    Display_set_profile(index);
+                }
             }
             else {
                 printf("Unknown input: %s\n", message);
             }
         }
+
+        Display_update();
 
         Sleep(1);
     }
